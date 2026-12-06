@@ -20,13 +20,17 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.camera.view.PreviewView
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
@@ -46,6 +50,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Fill
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
@@ -109,6 +114,7 @@ fun CameraScreen(modifier: Modifier = Modifier) {
     val isCameraActive by recordingService?.isCameraActive?.collectAsState() ?: remember { mutableStateOf(false) }
     val backCameraCount by recordingService?.backCameraCount?.collectAsState() ?: remember { mutableStateOf(0) }
     val selectedBackCameraIndex by recordingService?.selectedBackCameraIndex?.collectAsState() ?: remember { mutableStateOf(0) }
+    val hasUserSelectedLens by recordingService?.hasUserSelectedLens?.collectAsState() ?: remember { mutableStateOf(false) }
 
     val requiredPermissions = arrayOf(
         Manifest.permission.CAMERA,
@@ -155,8 +161,8 @@ fun CameraScreen(modifier: Modifier = Modifier) {
                 recordingService = recordingService
             )
         } else {
-            Greeting(
-                name = if (hasPermissions) "Dashcam" else "Permissions Required",
+            CameraOffView(
+                hasPermissions = hasPermissions,
                 modifier = Modifier.weight(1f)
             )
         }
@@ -194,7 +200,7 @@ fun CameraScreen(modifier: Modifier = Modifier) {
                             recordingService?.switchCamera()
                             Toast.makeText(
                                 context,
-                                "Switched to Lens ${selectedBackCameraIndex + 1} of $backCameraCount",
+                                "Selected Lens ${selectedBackCameraIndex + 1} of $backCameraCount",
                                 Toast.LENGTH_SHORT
                             ).show()
                         } else if (backCameraCount == 1) {
@@ -212,7 +218,7 @@ fun CameraScreen(modifier: Modifier = Modifier) {
                         }
                     }
                 ) {
-                    LensIcon(tint = MaterialTheme.colorScheme.primary)
+                    LensIcon(tint = if (hasUserSelectedLens) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.secondary)
                 }
             }
         }
@@ -312,7 +318,9 @@ fun CameraPreview(
 
     AndroidView(
         factory = { ctx ->
-            PreviewView(ctx).also {
+            PreviewView(ctx).apply {
+                implementationMode = PreviewView.ImplementationMode.COMPATIBLE
+            }.also {
                 previewView = it
             }
         },
@@ -321,11 +329,49 @@ fun CameraPreview(
 }
 
 @Composable
-fun Greeting(name: String, modifier: Modifier = Modifier) {
-    Text(
-        text = name,
+fun CameraOffView(
+    hasPermissions: Boolean,
+    modifier: Modifier = Modifier
+) {
+    Card(
         modifier = modifier
-    )
+            .fillMaxSize()
+            .padding(16.dp),
+        colors = CardDefaults.cardColors(
+            containerColor = Color(0xFF1E1E24)
+        ),
+        shape = RoundedCornerShape(16.dp)
+    ) {
+        Box(
+            modifier = Modifier.fillMaxSize(),
+            contentAlignment = Alignment.Center
+        ) {
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(16.dp),
+                modifier = Modifier.padding(24.dp)
+            ) {
+                LensIcon(
+                    tint = Color.LightGray,
+                    modifier = Modifier.size(64.dp)
+                )
+                Text(
+                    text = if (hasPermissions) "Dashcam Standby" else "Permissions Required",
+                    style = MaterialTheme.typography.titleLarge,
+                    color = Color.White
+                )
+                Text(
+                    text = if (hasPermissions)
+                        "Camera is off. Tap 'Turn On Camera' below to start live preview."
+                    else
+                        "Camera and Audio permissions are required to use the dashcam.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = Color.LightGray,
+                    textAlign = TextAlign.Center
+                )
+            }
+        }
+    }
 }
 
 @Composable
