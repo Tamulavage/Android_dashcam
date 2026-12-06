@@ -34,6 +34,7 @@ import androidx.camera.video.VideoRecordEvent
 import androidx.core.app.NotificationCompat
 import androidx.core.app.ServiceCompat
 import androidx.core.content.ContextCompat
+import androidx.core.content.edit
 import androidx.lifecycle.LifecycleService
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -63,12 +64,19 @@ class RecordingService : LifecycleService() {
     private val _selectedBackCameraIndex = MutableStateFlow(0)
     val selectedBackCameraIndex: StateFlow<Int> = _selectedBackCameraIndex.asStateFlow()
 
+    private val _hasUserSelectedLens = MutableStateFlow(false)
+    val hasUserSelectedLens: StateFlow<Boolean> = _hasUserSelectedLens.asStateFlow()
+
     private val _backCameraCount = MutableStateFlow(0)
     val backCameraCount: StateFlow<Int> = _backCameraCount.asStateFlow()
 
     private var currentSurfaceProvider: Preview.SurfaceProvider? = null
     private var lastRecordAudio: Boolean = false
     private var pendingRestartRecording: Boolean = false
+
+    private val sharedPreferences by lazy {
+        getSharedPreferences("dashcam_prefs", Context.MODE_PRIVATE)
+    }
 
     override fun onBind(intent: Intent): IBinder {
         super.onBind(intent)
@@ -78,6 +86,8 @@ class RecordingService : LifecycleService() {
     override fun onCreate() {
         super.onCreate()
         createNotificationChannel()
+        _hasUserSelectedLens.value = sharedPreferences.getBoolean("has_user_selected_lens", false)
+        _selectedBackCameraIndex.value = sharedPreferences.getInt("selected_back_camera_index", 0)
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -129,7 +139,13 @@ class RecordingService : LifecycleService() {
                 pendingRestartRecording = true
                 stopRecording()
             }
-            _selectedBackCameraIndex.value = (_selectedBackCameraIndex.value + 1) % count
+            val newIndex = (_selectedBackCameraIndex.value + 1) % count
+            _selectedBackCameraIndex.value = newIndex
+            _hasUserSelectedLens.value = true
+            sharedPreferences.edit {
+                putBoolean("has_user_selected_lens", true)
+                putInt("selected_back_camera_index", newIndex)
+            }
             bindCameraUseCases()
         }
     }
@@ -143,7 +159,7 @@ class RecordingService : LifecycleService() {
         }
         _backCameraCount.value = backCameras.size
 
-        val cameraSelector = if (backCameras.isNotEmpty()) {
+        val cameraSelector = if (_hasUserSelectedLens.value && backCameras.isNotEmpty()) {
             val targetInfo = backCameras[_selectedBackCameraIndex.value % backCameras.size]
             CameraSelector.Builder()
                 .addCameraFilter { cameraInfos -> cameraInfos.filter { it == targetInfo } }
